@@ -1,0 +1,45 @@
+{
+  "name": "community-petitions",
+  "version": "1.0.0",
+  "description": "Digital and paper petitions for a town or neighborhood website: sign online with a drawn signature, print signature sheets, tally collected paper, redact before publishing. Runs on its own or inside Community Forum.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/keptlive/community-petitions.git"
+  },
+  "homepage": "https://github.com/keptlive/community-petitions#readme",
+  "bugs": {
+    "url": "https://github.com/keptlive/community-petitions/issues"
+  },
+  "main": "index.js",
+  "bin": {
+    "community-petitions": "server.js"
+  },
+  "files": [
+    "index.js",
+    "server.js",
+    "lib/",
+    "web/",
+    "examples/",
+    "docs/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js --dev",
+    "test": "node --test --test-concurrency=1 \"test/*.test.cjs\""
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "optionalDependencies": {
+    "qrcode-generator": "^1.4.4"
+  },
+  "keywords": [
+    "petitions",
+    "civic-tech",
+    "local-government",
+    "community"
+  ],
+  "license": "MIT"
+}

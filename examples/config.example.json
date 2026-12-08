@@ -1,0 +1,47 @@
+{
+  "dir": "/var/lib/community-petitions",
+  "baseUrl": "https://www.example.org",
+  "port": 4890,
+  "host": "127.0.0.1",
+  "trustProxy": true,
+  "site": {
+    "name": "Riverton Community",
+    "brand": { "lead": "Riverton", "em": "Community" },
+    "wordmark": { "lead": "riverton.", "em": "community", "label": "Riverton Community home" },
+    "place": "Riverton",
+    "authority": "the Town",
+    "nav": [
+      { "label": "News", "href": "https://news.example.org/" },
+      { "label": "Petitions", "href": "/petitions" }
+    ],
+    "footerLinks": [
+      { "label": "privacy", "href": "/privacy" },
+      { "label": "terms", "href": "/tos" }
+    ],
+    "storageKey": "riverton-account",
+    "examples": {
+      "title": "Keep the River Road sidewalk plowed in winter",
+      "target": "the Riverton Town Board",
+      "body": "We ask the Town to add River Road between the station and the library to the priority snow-clearing route, so the walk to the train is passable before the first train on snow days.",
+      "update": "Delivered to the Town Clerk on 14 September; it is on the 6 October agenda."
+    },
+    "legal": {
+      "list": "<b>These are community petitions, not Town filings.</b> Nothing here is a designating petition, a referendum petition or any other document set by State Election Law or Town Law: those have their own forms and witness rules, and do not accept electronic signatures. If you are preparing one, use the official form and ask the Town Clerk.",
+      "page": "<b>This is a community petition, not a Town filing.</b> It is not a designating petition, a referendum petition, or any other document governed by State Election Law or Town Law, and it does not carry their legal effect. It is a record of who asked for what.",
+      "paper": "this is a community petition, not an official Town form. It is not a designating petition, a referendum petition, or any other filing governed by State Election Law or Town Law, and it does not carry their legal effect."
+    }
+  },
+  "notify": {
+    "siteName": "Riverton Community",
+    "admins": ["clerk@example.org"],
+    "topics": [
+      { "id": "petitions", "name": "New petitions", "description": "When a neighbor starts a petition" }
+    ],
+    "mail": {
+      "mailgun": {
+        "domain": "mail.example.org",
+        "from": "Riverton Community <petitions@mail.example.org>"
+      }
+    }
+  }
+}

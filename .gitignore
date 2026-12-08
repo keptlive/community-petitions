@@ -1,0 +1,13 @@
+node_modules/
+*.log
+# A trial's data (node server.js --dev)
+dev-data/
+# A site's settings and private data, if kept in this folder
+.env
+*.env
+site.json
+config.json
+petitions.json
+uploads/
+ip-salt
+link-secret

@@ -1,0 +1,1616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Petitions — {{title}}</title>
+  <meta name="robots" content="noindex,nofollow">
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <link href="/fonts/fonts.css" rel="stylesheet">
+  <script>
+    /* Decide list-vs-petition before first paint, same trick the forum's
+       landing page uses — otherwise the list flashes on every petition URL. */
+    (function () {
+      var m = location.pathname.match(/^\/p\/([a-z0-9-]+)(\/collect)?$/);
+      window.__PETITION_SLUG = m ? m[1] : '';
+      window.__COLLECT_MODE = !!(m && m[2]);
+      document.documentElement.classList.add(m ? 'boot-one' : 'boot-list');
+      if (window.__COLLECT_MODE) document.documentElement.classList.add('boot-collect');
+    })();
+  </script>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --green: #3b6b4a;
+      --green-dark: #2d5439;
+      --green-soft: rgba(76, 132, 96, 0.12);
+      --ink: #1a1a2e;
+      --muted: #666;
+      --faint: #999;
+      --line: #d6d3ca;
+      --card: rgba(255, 255, 255, 0.78);
+      --danger: #a05050;
+      --amber: #8a6d1f;
+      --ease-spring: cubic-bezier(.22, 1, .36, 1);
+      --ease-swift: cubic-bezier(.4, 0, .2, 1);
+    }
+
+    body {
+      font-family: "Inter", system-ui, sans-serif;
+      color: var(--ink);
+      min-height: 100vh;
+      background: linear-gradient(135deg, #f8f6f0 0%, #e8e4da 50%, #d4e4d9 100%);
+      background-attachment: fixed;
+    }
+
+    .wrap { max-width: 780px; margin: 0 auto; padding: 1.4rem 1.25rem 5rem; }
+
+    /* pre-paint mode gating */
+    html.boot-one #list-view { display: none !important; }
+    html.boot-list #one-view { display: none !important; }
+
+    /* --- header --- */
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 0.8rem; flex-wrap: wrap; margin: 0 0 1.5rem;
+    }
+    .home-link {
+      font-family: "DM Serif Display", Georgia, serif; font-size: 1.02rem;
+      color: var(--green-dark); text-decoration: none;
+    }
+    .home-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .who {
+      font-size: 0.8rem; color: var(--muted); background: var(--card);
+      border: 1px solid rgba(255,255,255,0.9); border-radius: 100px;
+      padding: 0.4rem 0.95rem; box-shadow: 0 1px 4px rgba(26,26,46,0.06);
+    }
+    .who b { color: var(--green-dark); }
+
+    h1 {
+      font-family: "DM Serif Display", Georgia, serif; font-weight: 400;
+      font-size: 1.95rem; line-height: 1.2; margin-bottom: 0.5rem;
+    }
+    h2 {
+      font-family: "DM Serif Display", Georgia, serif; font-weight: 400;
+      font-size: 1.3rem; margin: 2rem 0 0.85rem;
+    }
+    h3 { font-size: 0.95rem; font-weight: 700; margin-bottom: 0.5rem; }
+    .lede { font-size: 0.97rem; line-height: 1.65; color: #4a4a52; max-width: 46rem; }
+    .muted { color: var(--muted); font-size: 0.88rem; line-height: 1.6; }
+    .faint { color: var(--faint); font-size: 0.8rem; line-height: 1.55; }
+    a { color: var(--green); }
+
+    /* --- cards --- */
+    .card {
+      background: var(--card); backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.9); border-radius: 16px;
+      padding: 1.15rem 1.35rem 1.25rem; box-shadow: 0 1px 4px rgba(26,26,46,0.06);
+      margin-bottom: 0.9rem;
+    }
+    a.card { display: block; text-decoration: none; color: inherit;
+      transition: transform 0.18s var(--ease-spring), box-shadow 0.18s ease; }
+    a.card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(26,26,46,0.1); }
+    .card h3 { font-size: 1.05rem; line-height: 1.35; }
+
+    .pill {
+      display: inline-block; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.05em;
+      text-transform: uppercase; padding: 0.2rem 0.6rem; border-radius: 100px;
+      background: var(--green-soft); color: var(--green-dark); vertical-align: middle;
+    }
+    .pill.closed { background: rgba(160,80,80,0.13); color: #7d3c3c; }
+    .pill.mine { background: rgba(138,109,31,0.14); color: var(--amber); }
+
+    /* --- progress --- */
+    .prog { margin: 0.75rem 0 0.2rem; }
+    .prog-track {
+      height: 9px; border-radius: 100px; background: rgba(26,26,46,0.08); overflow: hidden;
+    }
+    .prog-fill {
+      height: 100%; border-radius: 100px; background: linear-gradient(90deg, #4c8460, #3b6b4a);
+      width: 0; transform-origin: left; transition: width 0.6s var(--ease-spring);
+    }
+    .prog-nums {
+      display: flex; justify-content: space-between; align-items: baseline;
+      margin-top: 0.45rem; font-size: 0.82rem; color: var(--muted);
+    }
+    .prog-nums b { font-size: 1.15rem; color: var(--green-dark); font-variant-numeric: tabular-nums; }
+
+    /* --- forms --- */
+    label.fieldlabel {
+      display: block; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.03em;
+      text-transform: uppercase; color: var(--muted); margin: 0.9rem 0 0.3rem;
+    }
+    input[type=text], input[type=email], input[type=number], textarea, select {
+      width: 100%; font: inherit; font-size: 0.95rem; color: var(--ink);
+      padding: 0.62rem 0.8rem; border: 1.5px solid var(--line); border-radius: 10px;
+      background: rgba(255,255,255,0.85); transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    input:focus, textarea:focus, select:focus {
+      outline: none; border-color: var(--green); box-shadow: 0 0 0 3px var(--green-soft);
+    }
+    textarea { resize: vertical; min-height: 5rem; line-height: 1.55; }
+    .checkrow { display: flex; gap: 0.6rem; align-items: flex-start; margin-top: 0.85rem; font-size: 0.88rem; line-height: 1.5; }
+    .checkrow input { margin-top: 0.2rem; flex: 0 0 auto; width: auto; }
+    .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+    .hint { font-size: 0.78rem; color: var(--faint); margin-top: 0.25rem; line-height: 1.5; }
+    .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--green); font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+      font: inherit; font-size: 0.9rem; font-weight: 600; padding: 0.6rem 1.15rem;
+      border-radius: 10px; border: 1.5px solid var(--green); background: #fff;
+      color: var(--green); cursor: pointer; text-decoration: none;
+      transition: transform 0.18s var(--ease-spring), box-shadow 0.18s ease, background-color 0.15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(59,107,74,0.2); }
+    .btn:active { transform: scale(0.97); }
+    .btn[disabled] { opacity: 0.55; cursor: default; transform: none; box-shadow: none; }
+    .btn-primary { background: var(--green); color: #fff; }
+    .btn-quiet { border-color: var(--line); color: var(--muted); }
+    .btn-danger { border-color: rgba(160,80,80,0.5); color: var(--danger); }
+    .btn-sm { font-size: 0.8rem; padding: 0.4rem 0.8rem; }
+    .btns { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 1rem; align-items: center; }
+
+    .notice {
+      display: none; margin-top: 0.85rem; padding: 0.7rem 0.9rem; border-radius: 10px;
+      font-size: 0.88rem; line-height: 1.55;
+    }
+    .notice.show { display: block; }
+    .notice.ok { background: rgba(76,132,96,0.14); color: var(--green-dark); }
+    .notice.err { background: rgba(160,80,80,0.13); color: #7d3c3c; }
+
+    /* --- statement --- */
+    /* The body is a letter, not a blob: real paragraphs, real bullets. It is
+       rendered from a tiny escaped-first formatter, so no pre-wrap. */
+    .statement {
+      background: rgba(255,255,255,0.92); border-left: 3px solid var(--green);
+      border-radius: 0 12px 12px 0; padding: 1.15rem 1.35rem; margin: 1.1rem 0;
+      font-size: 1rem; line-height: 1.68; color: #2f2f38;
+    }
+    .statement p { margin: 0 0 0.95rem; }
+    .statement ul { margin: 0 0 0.95rem; padding-left: 1.15rem; }
+    .statement li { margin-bottom: 0.7rem; padding-left: 0.15rem; }
+    .statement li::marker { color: var(--green); }
+    .statement strong { color: var(--ink); font-weight: 650; }
+    .statement > :last-child { margin-bottom: 0; }
+    .addressed { font-size: 0.85rem; color: var(--muted); margin-bottom: 0.15rem; }
+
+    /* --- signers --- */
+    .signers { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+    .signer {
+      font-size: 0.84rem; padding: 0.3rem 0.7rem; border-radius: 100px;
+      background: rgba(255,255,255,0.75); border: 1px solid var(--line); color: #3c3c46;
+    }
+    .signer.paper { border-style: dashed; }
+    .quote {
+      border-left: 2px solid var(--line); padding: 0.15rem 0 0.15rem 0.75rem;
+      margin: 0.6rem 0; font-size: 0.88rem; line-height: 1.55; color: #4a4a52;
+    }
+    .quote b { color: var(--ink); font-weight: 600; }
+
+    /* --- sheets --- */
+    .sheet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.7rem; margin-top: 0.6rem; }
+    .sheet-thumb {
+      border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff;
+      display: block; text-decoration: none; color: inherit;
+    }
+    .sheet-thumb img { display: block; width: 100%; height: 120px; object-fit: cover; object-position: top; background: #f3f1eb; }
+    .sheet-thumb .cap { padding: 0.45rem 0.6rem; font-size: 0.75rem; color: var(--muted); line-height: 1.4; }
+    .sheet-row {
+      display: flex; gap: 0.8rem; align-items: flex-start; padding: 0.8rem 0;
+      border-top: 1px solid var(--line);
+    }
+    .sheet-row:first-child { border-top: 0; }
+    .sheet-row img { width: 92px; height: 92px; object-fit: cover; object-position: top; border-radius: 9px; border: 1px solid var(--line); background: #f3f1eb; flex: 0 0 auto; }
+    .sheet-row .meta { flex: 1; min-width: 0; font-size: 0.84rem; line-height: 1.5; color: var(--muted); }
+    .sheet-row .meta b { color: var(--ink); }
+    .sheet-row input[type=number] { width: 5rem; display: inline-block; padding: 0.35rem 0.5rem; font-size: 0.85rem; }
+
+    details.console { margin-top: 1.2rem; }
+    details.console > summary {
+      cursor: pointer; font-weight: 700; font-size: 0.92rem; color: var(--green-dark);
+      padding: 0.6rem 0; list-style: none;
+    }
+    details.console > summary::-webkit-details-marker { display: none; }
+    details.console > summary::before { content: "▸ "; }
+    details.console[open] > summary::before { content: "▾ "; }
+
+    .warnbox {
+      background: rgba(138,109,31,0.09); border: 1px solid rgba(138,109,31,0.25);
+      border-radius: 12px; padding: 0.8rem 1rem; font-size: 0.84rem; line-height: 1.6; color: #6a5518;
+      margin: 1rem 0;
+    }
+    .warnbox b { color: #55440f; }
+
+    /* --- signature pad --- */
+    .sigwrap { margin-top: 0.3rem; }
+    .sigpad {
+      position: relative; border: 1.5px dashed var(--line); border-radius: 12px;
+      background: #fff; overflow: hidden;
+    }
+    .sigpad.drawn { border-style: solid; border-color: var(--green); }
+    .sigpad canvas {
+      display: block; width: 100%; height: 170px;
+      /* the browser must not steal the drag for scrolling */
+      touch-action: none; cursor: crosshair;
+    }
+    .sigpad .baseline {
+      position: absolute; left: 6%; right: 6%; bottom: 34%; border-bottom: 1px solid #dedbd2;
+      pointer-events: none;
+    }
+    .sigpad .ghost {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      pointer-events: none; color: #b9b6ac; font-size: 0.9rem; letter-spacing: 0.02em;
+    }
+    .sigpad.drawn .ghost, .sigpad.drawn .baseline { display: none; }
+    .sigbar {
+      display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-top: 0.45rem;
+      font-size: 0.8rem; color: var(--faint);
+    }
+    .sigbar button {
+      font: inherit; font-size: 0.8rem; font-weight: 600; background: none; border: 0;
+      color: var(--green); cursor: pointer; padding: 0.2rem 0; text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .sigbar .spacer { flex: 1; }
+    .typedbox { display: none; margin-top: 0.5rem; }
+    .typedbox.show { display: block; }
+
+    /* --- kiosk (collect on this device) --- */
+    html.boot-collect .topbar, html.boot-collect .footnote { display: none !important; }
+    .kiosk-head {
+      display: flex; justify-content: space-between; align-items: baseline; gap: 0.7rem;
+      flex-wrap: wrap; margin-bottom: 0.8rem;
+    }
+    .kiosk-head .tally {
+      font-size: 0.8rem; color: var(--muted); background: var(--card); border-radius: 100px;
+      padding: 0.35rem 0.9rem; border: 1px solid rgba(255,255,255,0.9); white-space: nowrap;
+    }
+    .kiosk-head .tally b { color: var(--green-dark); font-size: 1rem; }
+    /* The statement scrolls so a long petition doesn't push the signature box
+       off the screen — but it must be obvious there is more to read, or people
+       sign the visible half. Fade + hint, both cleared at the end. */
+    .kiosk-scroll { position: relative; }
+    .kiosk-statement {
+      max-height: 12rem; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    }
+    .kiosk-scroll::after {
+      content: ""; position: absolute; left: 3px; right: 3px; bottom: 0; height: 3rem;
+      background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0.96));
+      border-radius: 0 0 12px 0; pointer-events: none;
+      opacity: 1; transition: opacity 0.2s var(--ease-swift);
+    }
+    .kiosk-scroll.at-end::after { opacity: 0; }
+    .kiosk-more {
+      font-size: 0.78rem; color: var(--green); font-weight: 600; margin-top: 0.4rem;
+      transition: opacity 0.2s var(--ease-swift);
+    }
+    .kiosk-scroll.at-end + .kiosk-more { opacity: 0; }
+    .kiosk .card { padding: 1.2rem 1.35rem 1.4rem; }
+    .kiosk .btn-big {
+      width: 100%; font-size: 1.05rem; padding: 0.95rem 1.2rem; margin-top: 1rem;
+    }
+    .thanks { text-align: center; padding: 2.5rem 1rem; }
+    .thanks .tick { font-size: 3rem; line-height: 1; display: block; margin-bottom: 0.6rem; }
+    .thanks h2 { margin: 0 0 0.4rem; }
+
+    /* --- full-screen reader ---
+       A petition handed to someone on a phone has to be readable by them, not
+       just present. This takes over the whole screen, sets a comfortable
+       measure, and lets the reader push the type up if their eyes need it. */
+    .reader {
+      position: fixed; inset: 0; z-index: 300; display: none;
+      flex-direction: column; background: #f6f4ee;
+    }
+    .reader.show { display: flex; }
+    .reader-head {
+      flex: 0 0 auto; padding: 0.9rem 1.1rem; border-bottom: 1px solid var(--line);
+      background: rgba(255,255,255,0.9); backdrop-filter: blur(8px);
+      display: flex; gap: 0.8rem; align-items: flex-start;
+      padding-top: max(0.9rem, env(safe-area-inset-top));
+    }
+    .reader-head h2 {
+      font-size: 1rem; line-height: 1.3; margin: 0; flex: 1;
+      font-family: "DM Serif Display", Georgia, serif; font-weight: 400;
+    }
+    .reader-head .to { font-size: 0.76rem; color: var(--muted); margin-top: 0.15rem; }
+    .reader-x {
+      flex: 0 0 auto; width: 2.1rem; height: 2.1rem; border-radius: 50%;
+      border: 1.5px solid var(--line); background: #fff; color: var(--muted);
+      font: inherit; font-size: 1.1rem; line-height: 1; cursor: pointer;
+    }
+    /* The UA default focus ring is orange and reads as an error here. */
+    .reader :focus-visible, .reader-body:focus-visible {
+      outline: 2px solid var(--green); outline-offset: 2px; border-radius: 8px;
+    }
+    .reader-body:focus { outline: none; }
+    .reader-body {
+      flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding: 1.3rem 1.2rem 2rem; color: #2b2b33;
+    }
+    .reader-body .inner { max-width: 34rem; margin: 0 auto; }
+    /* Three steps, remembered between signers. */
+    .reader-body.rs1 { font-size: 1.05rem; line-height: 1.72; }
+    .reader-body.rs2 { font-size: 1.22rem; line-height: 1.7; }
+    .reader-body.rs3 { font-size: 1.45rem; line-height: 1.68; }
+    .reader-body p { margin: 0 0 1em; }
+    .reader-body ul { margin: 0 0 1em; padding-left: 1.15em; }
+    .reader-body li { margin-bottom: 0.85em; }
+    .reader-body li::marker { color: var(--green); }
+    .reader-body strong { color: var(--ink); font-weight: 650; }
+    .reader-body > .inner > :last-child { margin-bottom: 0; }
+    .reader-lead {
+      font-size: 0.72rem; letter-spacing: 0.05em; text-transform: uppercase;
+      color: #6a7a6e; font-weight: 700; margin-bottom: 0.9rem;
+    }
+    .reader-foot {
+      flex: 0 0 auto; display: flex; gap: 0.6rem; align-items: center;
+      padding: 0.75rem 1.1rem; border-top: 1px solid var(--line);
+      background: rgba(255,255,255,0.94); backdrop-filter: blur(8px);
+      padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    }
+    .reader-size { display: flex; gap: 0.35rem; }
+    .reader-size button {
+      width: 2.4rem; height: 2.4rem; border-radius: 10px; border: 1.5px solid var(--line);
+      background: #fff; color: var(--ink); font: inherit; cursor: pointer; line-height: 1;
+    }
+    .reader-size button:first-child { font-size: 0.85rem; }
+    .reader-size button:last-child { font-size: 1.15rem; font-weight: 600; }
+    .reader-size button[disabled] { opacity: 0.35; cursor: default; }
+    .reader-foot .btn { flex: 1; padding: 0.75rem 1.1rem; }
+
+    .read-btn { width: 100%; margin-top: 0.7rem; }
+
+    /* --- redaction overlay --- */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(20,20,26,0.62); backdrop-filter: blur(3px);
+      display: none; align-items: center; justify-content: center; padding: 1rem; z-index: 100;
+    }
+    .overlay.show { display: flex; }
+    .overlay-card {
+      background: #fff; border-radius: 16px; padding: 1.2rem 1.3rem 1.3rem;
+      max-width: 720px; width: 100%; max-height: 92vh; overflow: auto;
+      box-shadow: 0 18px 60px rgba(0,0,0,0.3);
+    }
+    #redact-canvas { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; cursor: crosshair; touch-action: none; display: block; margin-top: 0.7rem; }
+
+    .toast {
+      position: fixed; left: 50%; bottom: 1.4rem; transform: translate(-50%, 130%);
+      background: var(--ink); color: #fff; padding: 0.7rem 1.15rem; border-radius: 100px;
+      font-size: 0.86rem; z-index: 200; max-width: 90vw; text-align: center;
+      /* visibility, not just transform — an off-screen pill still painted a dark
+         sliver at the bottom of tall viewports */
+      opacity: 0; visibility: hidden; pointer-events: none;
+      transition: transform 0.35s var(--ease-spring), opacity 0.25s var(--ease-swift), visibility 0.35s;
+    }
+    .toast.show { transform: translate(-50%, 0); opacity: 1; visibility: visible; }
+
+    .footnote { margin-top: 3rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
+
+    @media (max-width: 520px) {
+      h1 { font-size: 1.6rem; }
+      .wrap { padding: 1.1rem 1rem 4rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { animation-duration: 0.001s !important; transition-duration: 0.001s !important; }
+    }
+
+/* Shared site shell; no changes to petition text, signatures or tools. */
+:root{--ink:#203e35;--green:#2e6049;--green-dark:#244b3b;--muted:#5b655f;--faint:#667169;--line:#d8ddd2;--card:#fffef9}
+body{background:#f5f4ed;color:var(--ink)}
+.wrap{max-width:1040px;padding:0 30px 40px}
+.forum-header{display:flex;align-items:center;gap:25px;padding:24px 0;border-bottom:1px solid #cdd4c8;margin-bottom:20px}
+.forum-wordmark{font:400 31px/1 "DM Serif Display",Georgia,serif;letter-spacing:-1px;color:#244738;text-decoration:none;white-space:nowrap}
+.forum-nav{display:flex;gap:25px;flex-wrap:wrap;margin-left:auto}
+.forum-nav a{font-size:13px;font-weight:600;padding:12px 0;border-bottom:2px solid transparent;text-decoration:none;color:#41574b}
+.forum-nav a[aria-current]{border-color:#244738;color:#244738}
+.forum-nav a:hover{border-color:#80927c}
+.forum-skip{position:fixed;top:-100px;left:16px;z-index:2000;background:#244b3b;color:white;padding:14px 20px}
+.forum-skip:focus{top:10px}
+:is(a,button,input,textarea,select,summary):focus-visible{outline:3px solid #98652f;outline-offset:4px}
+.topbar{justify-content:flex-end;margin-bottom:28px}
+.who{background:transparent;border:0;box-shadow:none;padding:0;font-size:12px}
+:is(#list-view,#one-view){max-width:860px;margin:0 auto}
+#list-view>h1{font-size:48px;letter-spacing:-1px;margin:30px 0 15px}
+#one-body>h1{font-size:clamp(30px,4vw,42px);line-height:1.18;letter-spacing:-.6px;margin:14px 0}
+h2{font-size:28px;line-height:1.2}
+.lede{color:#536257;font-size:15px;line-height:1.8}
+.card{border:1px solid #d8ddd1;background:#fffef9;border-radius:10px;box-shadow:none;backdrop-filter:none;padding:24px}
+a.card,a.card:hover{transform:none;transition:border-color .15s,background .15s;box-shadow:none}
+a.card:hover{border-color:#9caf91;background:#fafbf4}
+.card h3{font:400 26px/1.25 "DM Serif Display",Georgia,serif;overflow-wrap:anywhere}
+.btn{border-radius:7px;min-height:44px;box-shadow:none}
+.btn:hover,.btn:active{transform:none;box-shadow:none}
+#one-view>a{border:1px solid #c5cfbd!important;padding:10px 15px!important;background:#fffef9;font-size:13px;margin-bottom:10px}
+#one-view>a:hover{background:#e9eede}
+.statement{background:#fffef9;border-color:#d8ddd1}
+input,textarea{background:#fffefb;color:#203e35}
+.footnote{border-top:1px solid #cdd4c8;margin-top:40px;padding-top:24px}
+.overlay-card{max-height:calc(100dvh - 32px);overflow:auto}
+@media(max-width:720px){.wrap{padding:0 20px 30px}.forum-header{flex-wrap:wrap;gap:12px;padding:20px 0}.forum-wordmark{font-size:28px}.forum-nav{margin-left:0;gap:22px}.forum-nav a{font-size:12px}.topbar{margin-bottom:20px}.card{padding:20px}#list-view>h1{font-size:40px}.card h3{font-size:24px}input,textarea,select{font-size:16px!important}.btns{gap:9px;flex-wrap:wrap}.reader-head{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001s!important;transition-duration:.001s!important;scroll-behavior:auto!important}}
+
+  </style>
+</head>
+<body>
+<a class="forum-skip" href="#petition-main">Skip to content</a>
+<div class="wrap"><header class="forum-header"><a class="forum-wordmark" href="/" aria-label="{{wordmarkLabel}}">{{raw:wordmarkHtml}}</a>{{#if hasNav}}<nav class="forum-nav" aria-label="Main navigation">{{raw:navHtml}}</nav>{{/if}}</header>
+
+  <div class="topbar">
+
+    <span class="who" id="who">&nbsp;</span>
+  </div>
+
+<main id="petition-main" tabindex="-1">
+  <!-- ============ LIST ============ -->
+  <div id="list-view">
+    <h1>Petitions</h1>
+    <p class="lede">
+{{#if site.forum}}      A topic on the forum maps what neighbors think, and how you voted stays private.
+      A petition is the opposite kind of thing: one fixed statement, and everyone who agrees
+      puts their name to it in public.{{else}}      A petition is one fixed statement, and everyone who agrees puts their name to it
+      in public.{{/if}} Sign online, or print the sheet and collect signatures
+      the way petitions have always been collected — at the door, at the market, after the meeting.
+    </p>
+
+    <h2>Open petitions</h2>
+    <div id="p-list"><p class="muted">Loading…</p></div>
+
+    <h2 id="start-heading">Start a petition</h2>
+    <div class="card" id="create-card">
+      <p class="muted" id="create-gate" style="display:none">
+        You need {{#if site.forum}}a forum account{{else}}an account{{/if}} first — a petition carries the organizer's name.
+        <a href="{{signin.url}}">{{signin.label}}</a> (it takes one email), then come back.
+      </p>
+      <form id="create-form" autocomplete="off" style="display:none">
+        <label class="fieldlabel" for="c-title">Title</label>
+        <input type="text" id="c-title" maxlength="140" required placeholder="e.g. {{site.examples.title}}">
+
+        <label class="fieldlabel" for="c-target">Addressed to</label>
+        <input type="text" id="c-target" maxlength="140" required placeholder="e.g. {{site.examples.target}}">
+
+        <label class="fieldlabel" for="c-summary">One-line summary <span style="text-transform:none;font-weight:400">(optional)</span></label>
+        <input type="text" id="c-summary" maxlength="300" placeholder="The short version people see in the list">
+
+        <label class="fieldlabel" for="c-body">The petition itself</label>
+        <textarea id="c-body" maxlength="4000" required rows="7"
+          placeholder="Write the exact words people are signing. Say what you want done, by whom, and why it matters. Be specific enough that the answer can be yes.&#10;&#10;e.g. {{site.examples.body}}"></textarea>
+        <div class="hint">This text is frozen the moment someone signs — people are putting their name to these specific words. Read it twice.</div>
+
+        <label class="fieldlabel" for="c-goal">Signature goal <span style="text-transform:none;font-weight:400">(optional)</span></label>
+        <input type="number" id="c-goal" min="0" max="100000" placeholder="e.g. 200">
+
+        <div class="checkrow">
+          <input type="checkbox" id="c-address" checked>
+          <label for="c-address">Ask signers for a street address. Recommended — the recipient will want to know the signers live here. Addresses are never shown publicly.</label>
+        </div>
+
+        <div class="hp" aria-hidden="true"><input type="text" id="c-website" tabindex="-1" autocomplete="off"></div>
+        <div class="btns"><button type="submit" class="btn btn-primary" id="c-submit">Start the petition</button></div>
+        <div class="notice" id="create-notice"></div>
+      </form>
+    </div>
+
+    <div class="warnbox">
+      {{raw:site.legal.list}}
+    </div>
+  </div>
+
+  <!-- ============ ONE PETITION ============ -->
+  <div id="one-view">
+    <a class="btn btn-quiet btn-sm" href="/petitions" style="border:0;padding-left:0">&larr; All petitions</a>
+    <div id="one-body"><p class="muted" style="margin-top:1rem">Loading…</p></div>
+  </div>
+
+</main>
+  <div class="footnote">
+    <p class="faint">
+      What we store and why: {{raw:footerHtml}}
+    </p>
+  </div>
+</div>
+
+<!-- full-screen petition reader -->
+<div class="reader" id="reader" role="dialog" aria-modal="true" aria-label="Read the petition">
+  <div class="reader-head">
+    <div style="flex:1">
+      <h2 id="reader-title"></h2>
+      <div class="to" id="reader-to"></div>
+    </div>
+    <button class="reader-x" id="reader-x" aria-label="Close">&times;</button>
+  </div>
+  <div class="reader-body rs1" id="reader-body" tabindex="-1"></div>
+  <div class="reader-foot">
+    <div class="reader-size">
+      <button type="button" id="reader-smaller" aria-label="Smaller text">A</button>
+      <button type="button" id="reader-bigger" aria-label="Larger text">A</button>
+    </div>
+    <button class="btn btn-primary" id="reader-done">Done reading</button>
+  </div>
+</div>
+
+<!-- redaction overlay -->
+<div class="overlay" id="redact-overlay" role="dialog" aria-modal="true" aria-label="Redact a signature sheet" tabindex="-1">
+  <div class="overlay-card">
+    <h3>Cover the names and addresses</h3>
+    <p class="muted">Drag across the parts that identify people — the printed-name, signature and
+      address columns. Everything you black out is burned into the copy that goes public;
+      the original stays private to you and the collector who handed it in.</p>
+    <canvas id="redact-canvas"></canvas>
+    <div class="btns">
+      <button class="btn btn-quiet btn-sm" id="redact-undo">Undo last box</button>
+      <button class="btn btn-quiet btn-sm" id="redact-cancel">Cancel</button>
+      <button class="btn btn-primary btn-sm" id="redact-publish" style="margin-left:auto">Publish the redacted copy</button>
+    </div>
+    <div class="notice" id="redact-notice"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var LS_ACCOUNT = '{{js:site.storageKey}}';  // the host's account key ({"accountId": "…"})
+  var ME_URL = '{{js:site.meUrl}}';         // the host's "who am I" route, if it has one
+  var SLUG = window.__PETITION_SLUG || '';
+  var account = null;
+  var current = null;                        // the loaded petition payload
+
+  // ---------- small helpers ----------
+  function $(id) { return document.getElementById(id); }
+  // HTML-escapes text for element content and for attribute values (quotes too).
+  var ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  function esc(s) { return (s == null ? '' : String(s)).replace(/[&<>"']/g, function (c) { return ESC[c]; }); }
+  function fmtDate(ms) {
+    try { return new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); }
+    catch (e) { return ''; }
+  }
+  var toastTimer;
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('show'); }, 4200);
+  }
+  function notice(el, msg, kind) {
+    el.textContent = msg;
+    el.className = 'notice show ' + (kind || 'ok');
+  }
+  function clearNotice(el) { el.className = 'notice'; }
+
+  function api(path, opts) {
+    return fetch(path, opts).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        if (!r.ok) throw new Error(d.error || ('Request failed (' + r.status + ')'));
+        return d;
+      });
+    });
+  }
+  function post(path, body) {
+    return api(path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body), credentials: 'same-origin',
+    });
+  }
+  function acctParam() { return account ? '&account=' + encodeURIComponent(account.accountId) : ''; }
+
+  // ---------- signature pad ----------
+  // Finger, stylus or mouse — pointer events cover all three, and the canvas
+  // is sized to the device pixel ratio so a phone signature isn't a blurry
+  // 1x smear when the organizer prints it.
+  function sigPadHtml(id, hint) {
+    return '<div class="sigwrap">'
+      + '<div class="sigpad" id="' + id + '-pad">'
+      + '<canvas id="' + id + '"></canvas>'
+      + '<div class="baseline"></div>'
+      + '<div class="ghost">' + esc(hint || 'Sign here with your finger') + '</div>'
+      + '</div>'
+      + '<div class="sigbar">'
+      + '<button type="button" id="' + id + '-clear">Clear</button>'
+      + '<span class="spacer"></span>'
+      + '<button type="button" id="' + id + '-typed">Can\'t draw? Type it instead</button>'
+      + '</div>'
+      + '<div class="typedbox" id="' + id + '-typedbox">'
+      + '<input type="text" id="' + id + '-typedname" maxlength="80" placeholder="Type your full name to sign">'
+      + '<div class="hint">This is recorded as a typed signature rather than a drawn one.</div>'
+      + '</div></div>';
+  }
+
+  function makeSigPad(id) {
+    var cv = $(id), pad = $(id + '-pad'), g = cv.getContext('2d');
+    var drawn = false, typedMode = false, sized = false, last = null;
+    // How far the pen actually travelled. "Did a finger touch the canvas" is
+    // not the same question as "did somebody sign": a stray tap satisfies the
+    // first and produced a real, effectively blank signature in the wild.
+    var inkLength = 0;
+    var MIN_INK = 120;   // CSS px of travel; the weakest real signature so far ran into the thousands
+
+    function size() {
+      var ratio = window.devicePixelRatio || 1;
+      cv.width = Math.round(cv.clientWidth * ratio);
+      cv.height = Math.round(cv.clientHeight * ratio);
+      g.setTransform(ratio, 0, 0, ratio, 0, 0);
+      g.lineWidth = 2.4; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#14141c';
+      sized = true;
+    }
+    size();
+    // Re-fit on rotation, but never wipe a signature already drawn.
+    window.addEventListener('resize', function () { if (!drawn) size(); });
+
+    function pt(ev) {
+      var r = cv.getBoundingClientRect();
+      return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+    }
+    cv.addEventListener('pointerdown', function (ev) {
+      ev.preventDefault();
+      if (!sized) size();
+      try { cv.setPointerCapture(ev.pointerId); } catch (e) {}
+      last = pt(ev);
+      // A dot, so a full stop or a single tap registers
+      g.beginPath(); g.arc(last.x, last.y, 1.2, 0, Math.PI * 2); g.fillStyle = '#14141c'; g.fill();
+      drawn = true; pad.classList.add('drawn');
+    });
+    cv.addEventListener('pointermove', function (ev) {
+      if (!last) return;
+      ev.preventDefault();
+      var p = pt(ev);
+      g.beginPath(); g.moveTo(last.x, last.y); g.lineTo(p.x, p.y); g.stroke();
+      inkLength += Math.abs(p.x - last.x) + Math.abs(p.y - last.y);
+      last = p;
+    });
+    function end(ev) { if (last) { try { cv.releasePointerCapture(ev.pointerId); } catch (e) {} } last = null; }
+    cv.addEventListener('pointerup', end);
+    cv.addEventListener('pointercancel', end);
+    cv.addEventListener('pointerleave', end);
+
+    function clear() {
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.restore();
+      drawn = false; inkLength = 0; pad.classList.remove('drawn');
+    }
+    $(id + '-clear').addEventListener('click', function () {
+      clear();
+      typedMode = false;
+      $(id + '-typedbox').classList.remove('show');
+      $(id + '-typedname').value = '';
+    });
+    $(id + '-typed').addEventListener('click', function () {
+      typedMode = true;
+      $(id + '-typedbox').classList.add('show');
+      $(id + '-typedname').focus();
+    });
+    // Render the typed name into the same canvas, so the organizer's record
+    // has one uniform column — flagged as typed in the data.
+    $(id + '-typedname').addEventListener('input', function () {
+      var v = this.value.trim();
+      clear();
+      if (!v) return;
+      var w = cv.clientWidth, h = cv.clientHeight;
+      g.fillStyle = '#14141c';
+      var fs = Math.min(46, Math.max(20, w / (v.length * 0.5)));
+      g.font = 'italic ' + fs + 'px "Segoe Script","Snell Roundhand","Apple Chancery",Georgia,serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(v, w / 2, h * 0.52);
+      drawn = true; inkLength = MIN_INK; pad.classList.add('drawn');
+    });
+
+    return {
+      empty: function () { return !drawn; },
+      // Distinguishes "nothing at all" from "a tap that left a dot".
+      tooLittle: function () { return drawn && inkLength < MIN_INK; },
+      typed: function () { return typedMode; },
+      data: function () { return drawn ? cv.toDataURL('image/png') : null; },
+      reset: function () {
+        clear(); typedMode = false;
+        $(id + '-typedbox').classList.remove('show');
+        $(id + '-typedname').value = '';
+      },
+    };
+  }
+
+  // ---------- full-screen reader ----------
+  var LS_TEXTSIZE = '{{js:site.storagePrefix}}-petition-textsize';
+  var readerSize = 1;
+  try { readerSize = parseInt(localStorage.getItem(LS_TEXTSIZE), 10) || 1; } catch (e) {}
+  if (readerSize < 1 || readerSize > 3) readerSize = 1;
+
+  function applyReaderSize() {
+    $('reader-body').className = 'reader-body rs' + readerSize;
+    $('reader-smaller').disabled = readerSize === 1;
+    $('reader-bigger').disabled = readerSize === 3;
+    try { localStorage.setItem(LS_TEXTSIZE, String(readerSize)); } catch (e) {}
+  }
+
+  function openReader(p) {
+    $('reader').__forumReturnFocus = document.activeElement;
+    $('reader').__forumPreviousOverflow = document.body.style.overflow;
+    $('reader-title').textContent = p.title;
+    $('reader-to').textContent = 'A petition to ' + p.target;
+    $('reader-body').innerHTML = '<div class="inner">'
+      + (p.leadIn ? '<div class="reader-lead">' + esc(p.leadIn) + '</div>' : '')
+      + (p.bodyHtml || esc(p.body)) + '</div>';
+    applyReaderSize();
+    $('reader-body').scrollTop = 0;
+    $('reader').classList.add('show');
+    // Stop the page behind it scrolling under the reader on iOS.
+    document.body.style.overflow = 'hidden';
+    $('reader-body').focus();
+  }
+  function closeReader() {
+    $('reader').classList.remove('show');
+    document.body.style.overflow = '';
+  }
+  $('reader-x').addEventListener('click', closeReader);
+  $('reader-done').addEventListener('click', closeReader);
+  $('reader-smaller').addEventListener('click', function () {
+    readerSize = Math.max(1, readerSize - 1); applyReaderSize();
+  });
+  $('reader-bigger').addEventListener('click', function () {
+    readerSize = Math.min(3, readerSize + 1); applyReaderSize();
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && $('reader').classList.contains('show')) closeReader();
+  });
+
+  // ---------- account ----------
+  function loadAccount() {
+    try {
+      var raw = localStorage.getItem(LS_ACCOUNT);
+      if (raw) { account = JSON.parse(raw); }
+    } catch (e) { account = null; }
+    if (account && account.accountId) { paintWho(); return Promise.resolve(); }
+    if (!ME_URL) { paintWho(); return Promise.resolve(); }
+    // Cookie fallback — the member may have verified in another tab.
+    return fetch(ME_URL, { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (d && d.accountId) {
+          account = d;
+          try { localStorage.setItem(LS_ACCOUNT, JSON.stringify(d)); } catch (e) {}
+        }
+        paintWho();
+      })
+      .catch(function () { paintWho(); });
+  }
+  function paintWho() {
+    $('who').innerHTML = account && account.accountId
+      ? 'Signed in as <b>' + esc(account.name || 'you') + '</b>'
+      : '{{#if hasSignin}}<a href="{{jsh:signin.url}}" style="text-decoration:none">{{jsh:signin.label}}</a>{{/if}}';
+  }
+
+  // ---------- list ----------
+  function loadList() {
+    api('/public/petitions?_=' + Date.now() + acctParam().replace(/^&/, '&'))
+      .then(renderList)
+      .catch(function (e) { $('p-list').innerHTML = '<p class="muted">Could not load petitions: ' + esc(e.message) + '</p>'; });
+  }
+
+  function progressHtml(c, goal) {
+    var pct = goal > 0 ? Math.min(100, Math.round((c.total / goal) * 100)) : (c.total > 0 ? 100 : 0);
+    return '<div class="prog">' + (goal > 0 ? '<div class="prog-track" aria-label="' + pct + '% of signature goal"><div class="prog-fill" style="width:' + pct + '%"></div></div>' : '')
+      + '<div class="prog-nums"><span><b>' + c.total + '</b> signature' + (c.total === 1 ? '' : 's')
+      + (c.paper ? ' <span class="faint">(' + c.online + ' online · ' + c.paper + ' on paper)</span>' : '')
+      + '</span>' + (goal > 0 ? '<span>goal ' + goal + '</span>' : '') + '</div></div>';
+  }
+
+  function renderList(d) {
+    var host = $('p-list');
+    if (!d.petitions.length) {
+      host.innerHTML = '<p class="muted">No petitions yet. If something needs saying to {{jsh:site.authority}} with names attached, start the first one.</p>';
+    } else {
+      host.innerHTML = d.petitions.map(function (p) {
+        return '<a class="card" href="/p/' + esc(p.slug) + '">'
+          + '<h3>' + esc(p.title) + (p.status !== 'open' ? ' <span class="pill closed">Closed</span>' : '')
+          + (p.mine ? ' <span class="pill mine">Yours</span>' : '') + '</h3>'
+          + (p.summary ? '<p class="muted" style="margin-top:.3rem">' + esc(p.summary) + '</p>' : '')
+          + '<p class="faint" style="margin-top:.35rem">To ' + esc(p.target) + ' · started by ' + esc(p.ownerName) + ' · ' + fmtDate(p.created) + '</p>'
+          + progressHtml(p.counts, p.goal)
+          + '</a>';
+      }).join('');
+    }
+    $('create-form').style.display = d.canCreate ? '' : 'none';
+    $('create-gate').style.display = d.canCreate ? 'none' : '';
+    if (d.paused) $('create-gate').textContent = 'Starting new petitions is paused right now. You can still sign the ones above.';
+  }
+
+  // ---------- create ----------
+  $('create-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var n = $('create-notice'); clearNotice(n);
+    var btn = $('c-submit'); btn.disabled = true;
+    post('/public/petition-create', {
+      accountId: account && account.accountId,
+      title: $('c-title').value, target: $('c-target').value,
+      summary: $('c-summary').value, body: $('c-body').value,
+      goal: $('c-goal').value, addressRequired: $('c-address').checked,
+      website: $('c-website').value,
+    }).then(function (d) {
+      location.href = d.url || ('/p/' + d.slug);
+    }).catch(function (e) {
+      btn.disabled = false; notice(n, e.message, 'err');
+    });
+  });
+
+  // ---------- one petition ----------
+  function loadPetition() {
+    return api('/public/petition?slug=' + encodeURIComponent(SLUG) + acctParam() + '&_=' + Date.now())
+      .then(function (d) {
+        current = d;
+        if (window.__COLLECT_MODE) renderCollect(d); else renderPetition(d);
+        return d;
+      })
+      .catch(function (e) { $('one-body').innerHTML = '<p class="muted">Could not load this petition: ' + esc(e.message) + '</p>'; });
+  }
+
+  function renderPetition(p) {
+    var v = p.viewer || {};
+    var canSign = p.status === 'open' && !v.signed;
+    var h = '';
+
+    h += '<h1 style="margin-top:.7rem">' + esc(p.title) + (p.status !== 'open' ? ' <span class="pill closed">Closed</span>' : '') + '</h1>';
+    h += '<p class="addressed">A petition to <b>' + esc(p.target) + '</b> · started by ' + esc(p.ownerName) + ' on ' + fmtDate(p.created) + '</p>';
+    if (p.summary) h += '<p class="lede" style="margin-top:.6rem">' + esc(p.summary) + '</p>';
+
+    h += '<div class="card">' + progressHtml(p.counts, p.goal) + '</div>';
+
+    h += '<div class="statement">'
+      + (p.leadIn ? '<b style="display:block;font-size:.72rem;letter-spacing:.05em;text-transform:uppercase;color:#6a7a6e;margin-bottom:.5rem">' + esc(p.leadIn) + '</b>' : '')
+      + (p.bodyHtml || esc(p.body)) + '</div>'
+      + '<div class="btns" style="margin-top:0"><button type="button" class="btn btn-quiet" id="read-btn">'
+      + 'Read full screen &mdash; bigger text</button></div>';
+
+    // --- sign ---
+    if (canSign) {
+      h += '<div class="card" id="sign-card"><h3>Add your name</h3>'
+        + '<form id="sign-form" autocomplete="on">'
+        + '<label class="fieldlabel" for="s-name">Your full name</label>'
+        + '<input type="text" id="s-name" maxlength="80" required placeholder="First and last">'
+        + '<label class="fieldlabel" for="s-email">Email <span style="text-transform:none;font-weight:400">(optional)</span></label>'
+        + '<input type="email" id="s-email" maxlength="120" placeholder="Leave blank if you\'d rather not">'
+        + '<div class="hint">For a receipt of what you signed. Never published, never sold.</div>'
+        + '<div class="checkrow"><input type="checkbox" id="s-news"><label for="s-news">Email me when ' + esc(p.organizer || 'the organizer') + ' starts another petition. <span class="faint">Off unless you tick it; every email has a link to stop.</span></label></div>'
+        + (p.addressRequired
+          ? '<label class="fieldlabel" for="s-address">Street address</label>'
+            + '<input type="text" id="s-address" maxlength="160" required placeholder="e.g. 12 Main Street">'
+            + '<div class="hint">Kept private. The organizer needs it to show ' + esc(p.target) + ' that the signers live here.</div>'
+          : '')
+        + '<label class="fieldlabel">Your signature</label>'
+        + sigPadHtml('s-sig', 'Sign here with your finger')
+        + '<div class="hint">Your signature is shown to the organizer on the copy they deliver. It is never published on this page.</div>'
+        + (p.commentsOn === false ? '' :
+          '<label class="fieldlabel" for="s-comment">Why you signed <span style="text-transform:none;font-weight:400">(optional, public)</span></label>'
+          + '<textarea id="s-comment" maxlength="280" rows="2" placeholder="One or two sentences, in your own words."></textarea>')
+        + '<div class="checkrow"><input type="checkbox" id="s-show" checked><label for="s-show">Show my name on this page. Uncheck to be counted without being listed.</label></div>'
+        + '<div class="hp" aria-hidden="true"><input type="text" id="s-website" tabindex="-1" autocomplete="off"></div>'
+        + '<div class="btns"><button type="submit" class="btn btn-primary" id="s-submit">Sign this petition</button></div>'
+        + '<div class="notice" id="sign-notice"></div>'
+        + '</form></div>';
+    } else if (v.signed) {
+      h += '<div class="card"><h3>✅ You have signed this</h3><p class="muted">Your name is on it. The most useful thing you can do now is ask someone else — in person works best.</p></div>';
+    } else if (p.status !== 'open') {
+      h += '<div class="card"><h3>This petition is closed</h3><p class="muted">It is no longer collecting signatures.'
+        + (p.outcome ? ' ' + esc(p.outcome) : '') + '</p></div>';
+    }
+
+    // --- take it offline ---
+    h += '<h2>Collect signatures in person</h2>'
+      + '<p class="muted">Most people sign when someone asks them face to face. Two ways to do that:'
+      + ' hand them your phone and let them sign the screen, or carry a printed sheet and photograph'
+      + ' it afterwards. Signatures drawn on a screen count straight away; names on a printed sheet'
+      + ' are counted once you have checked the photo.</p>'
+      + '<div class="btns">'
+      + (p.status === 'open'
+        ? '<a class="btn btn-primary" href="/p/' + esc(p.slug) + '/collect">Collect on this device</a>'
+        : '')
+      + '<a class="btn" href="/p/' + esc(p.slug) + '/print' + (v.accountId ? '?account=' + encodeURIComponent(v.accountId) : '') + '" target="_blank" rel="noopener">Print a signature sheet</a>'
+      + (v.isCollector ? '<button class="btn btn-quiet" id="upload-btn">Upload a filled sheet</button>' : '')
+      + '<button class="btn btn-quiet" id="share-btn">Share this petition</button>'
+      + '</div>';
+
+    if (v.isCollector) {
+      h += '<div class="card" id="upload-card" style="display:none;margin-top:.9rem">'
+        + '<h3>Hand in a sheet</h3>'
+        + '<p class="muted">A phone photo is fine — flat, all rows readable. Uploaded sheets stay private:'
+        + ' only you and the organizer can open the image. The organizer checks it and records how many'
+        + ' signatures it holds, and only that number becomes public.</p>'
+        + '<label class="fieldlabel" for="u-file">The photo or scan</label>'
+        + '<input type="file" id="u-file" accept="image/jpeg,image/png,image/webp,application/pdf,image/*" style="font-size:.88rem">'
+        + '<label class="fieldlabel" for="u-count">How many signatures on it?</label>'
+        + '<input type="number" id="u-count" min="0" max="60" placeholder="e.g. 11">'
+        + '<label class="fieldlabel" for="u-note">Note for the organizer <span style="text-transform:none;font-weight:400">(optional)</span></label>'
+        + '<input type="text" id="u-note" maxlength="200" placeholder="e.g. Farmers market, Saturday. Two lines were unreadable.">'
+        + '<div class="btns"><button class="btn btn-primary" id="u-submit">Upload the sheet</button></div>'
+        + '<div class="notice" id="upload-notice"></div></div>';
+    }
+
+    // --- published sheets ---
+    if (p.sheets.length) {
+      h += '<h2>Sheets handed in</h2>'
+        + '<p class="muted">Published with the names and addresses blacked out, so the paper count can be seen without publishing anybody\'s door number.</p>'
+        + '<div class="sheet-grid">' + p.sheets.map(function (s) {
+          return '<a class="sheet-thumb" href="' + esc(s.image) + '" target="_blank" rel="noopener">'
+            + '<img src="' + esc(s.image) + '" alt="Redacted signature sheet" loading="lazy">'
+            + '<div class="cap">' + (s.count != null ? '<b>' + s.count + '</b> signatures · ' : '') + esc(s.collectorName || 'a collector') + '</div></a>';
+        }).join('') + '</div>';
+    }
+
+    // --- signers ---
+    h += '<h2>Who has signed</h2>';
+    if (!p.signers.length && !p.withheld) {
+      h += '<p class="muted">Nobody yet. Be the first.</p>';
+    } else {
+      var withComments = p.signers.filter(function (s) { return s.comment; });
+      h += '<div class="signers">' + p.signers.map(function (s) {
+        return '<span class="signer' + (s.source === 'paper' ? ' paper' : '') + '">' + esc(s.name) + '</span>';
+      }).join('') + '</div>';
+      if (p.withheld) h += '<p class="faint" style="margin-top:.5rem">and ' + p.withheld + ' who asked not to be listed</p>';
+      if (p.counts.total > p.signers.length + p.withheld) {
+        h += '<p class="faint" style="margin-top:.5rem">Paper signatures counted from sheets are included in the total above but not listed by name.</p>';
+      }
+      if (withComments.length) {
+        h += '<h3 style="margin-top:1.4rem">In their words</h3>'
+          + withComments.slice(0, 40).map(function (s) {
+            return '<div class="quote"><b>' + esc(s.name) + '</b> — ' + esc(s.comment) + '</div>';
+          }).join('');
+      }
+    }
+
+    // --- updates ---
+    if (p.updates && p.updates.length) {
+      h += '<h2>Updates from the organizer</h2>'
+        + p.updates.map(function (u) {
+          return '<div class="card"><p class="faint">' + fmtDate(u.ts) + '</p><p class="muted" style="margin-top:.3rem;color:#3c3c46">' + esc(u.text) + '</p></div>';
+        }).join('');
+    }
+
+    if (p.admin) h += organizerHtml(p);
+
+    h += '<div class="warnbox" style="margin-top:2rem">{{js:site.legal.page}}</div>';
+
+    $('one-body').innerHTML = h;
+    wirePetition(p);
+  }
+
+  // ---------- kiosk: collecting on the collector's own device ----------
+  // Anyone can collect. The organizer and invited collectors are named from
+  // their accounts; anyone else gives their name once on the device, and it
+  // goes on each signature as the person who watched it being written.
+  var collectedHere = 0;
+  var LS_COLLECTOR = '{{js:site.storagePrefix}}-collector-name';
+  var typedCollector = '';
+  try { typedCollector = localStorage.getItem(LS_COLLECTOR) || ''; } catch (e) {}
+
+  function askCollector(p) {
+    var v = p.viewer || {};
+    $('one-body').innerHTML = '<div class="card" style="margin-top:1rem"><h3>Collect signatures on this device</h3>'
+      + '<p class="muted">Hand your phone to a neighbor and let them sign it themselves. Their signatures count straight away,'
+      + ' each with your name on it as the person who watched them sign.</p>'
+      + '<form id="k-who-form"><label class="fieldlabel" for="k-who-name">Your name</label>'
+      + '<input type="text" id="k-who-name" maxlength="60" autocomplete="name" placeholder="First and last" value="' + esc(typedCollector || v.name || '') + '">'
+      + '<div class="btns"><button type="submit" class="btn btn-primary">Start collecting</button>'
+      + '<a class="btn" href="/p/' + esc(p.slug) + '">Back to the petition</a></div>'
+      + '<div class="notice" id="k-who-notice"></div></form></div>';
+    $('k-who-form').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var name = $('k-who-name').value.trim();
+      if (name.length < 2) { notice($('k-who-notice'), 'Your name, please — it goes on each signature you collect.', 'err'); return; }
+      typedCollector = name;
+      try { localStorage.setItem(LS_COLLECTOR, name); } catch (e) {}
+      renderCollect(p);
+    });
+    $('k-who-name').focus();
+  }
+
+  function renderCollect(p) {
+    var v = p.viewer || {};
+    if (p.status !== 'open') {
+      $('one-body').innerHTML = '<div class="card" style="margin-top:1rem"><h3>This petition is closed</h3>'
+        + '<p class="muted">It is no longer taking signatures.</p></div>';
+      return;
+    }
+
+    var who = v.isCollector ? (v.name || 'you') : typedCollector;
+    if (!who) { askCollector(p); return; }
+
+    document.body.classList.add('kiosk');
+    $('one-body').innerHTML =
+      '<div class="kiosk-head">'
+      + '<div><h1 style="font-size:1.35rem;margin:0">' + esc(p.title) + '</h1>'
+      + '<p class="faint" style="margin-top:.2rem">Collected by ' + esc(who)
+      + (v.isCollector ? '' : ' (<button type="button" class="linkish" id="k-who">not you?</button>)')
+      + ' &middot; <a href="/p/' + esc(p.slug) + '">leave collecting mode</a></p></div>'
+      + '<span class="tally" id="k-tally"><b>' + p.counts.total + '</b> signature' + (p.counts.total === 1 ? '' : 's') + '</span>'
+      + '</div>'
+      + '<div class="card"><p class="faint" style="margin-bottom:.4rem">Let them read this before they sign:</p>'
+      + '<div class="kiosk-scroll" id="k-scroll">'
+      + '<div class="statement kiosk-statement" id="k-statement" style="margin:0">' + (p.bodyHtml || esc(p.body)) + '</div></div>'
+      + '<button type="button" class="btn btn-primary read-btn" id="k-read">Read it full screen</button>'
+      + '<p class="faint" style="margin-top:.5rem;text-align:center">Bigger text, whole screen &mdash; hand them the phone.</p></div>'
+      + '<div class="card" id="k-form">'
+      + '<h3>Add your name</h3>'
+      + '<label class="fieldlabel" for="k-name">Full name</label>'
+      + '<input type="text" id="k-name" maxlength="80" autocomplete="off" placeholder="First and last">'
+      + (p.addressRequired
+        ? '<label class="fieldlabel" for="k-address">Street address</label>'
+          + '<input type="text" id="k-address" maxlength="160" autocomplete="off" placeholder="e.g. 12 Main Street">'
+        : '')
+      + '<label class="fieldlabel" for="k-email">Email <span style="text-transform:none;font-weight:400">(optional &mdash; for a receipt)</span></label>'
+      + '<input type="email" id="k-email" maxlength="120" autocomplete="off" placeholder="Leave blank if they\'d rather not">'
+      + '<label class="fieldlabel">Signature</label>'
+      + sigPadHtml('k-sig', 'Sign here')
+      + '<div class="checkrow"><input type="checkbox" id="k-news">'
+      + '<label for="k-news">Email me when ' + esc(p.organizer || 'the organizer') + ' starts another petition</label></div>'
+      + '<div class="checkrow"><input type="checkbox" id="k-show" checked>'
+      + '<label for="k-show">Show my name publicly on this petition</label></div>'
+      + '<button class="btn btn-primary btn-big" id="k-submit">Add my signature</button>'
+      + '<div class="notice" id="k-notice"></div>'
+      + '<p class="faint" style="margin-top:.9rem">These count immediately &mdash; the signature is drawn right here, so there is'
+      + ' nothing to confirm afterwards. The record notes that ' + esc(who) + ' witnessed it.</p>'
+      + '</div>';
+
+    var pad = makeSigPad('k-sig');
+    if ($('k-who')) $('k-who').addEventListener('click', function () {
+      typedCollector = '';
+      try { localStorage.removeItem(LS_COLLECTOR); } catch (e) {}
+      document.body.classList.remove('kiosk');
+      askCollector(p);
+    });
+
+    // The preview stays a preview: tapping it (or the button) opens the real
+    // thing full screen, which is the only way a letter this long is actually
+    // readable on a handset.
+    $('k-read').addEventListener('click', function () { openReader(p); });
+    $('k-statement').addEventListener('click', function () { openReader(p); });
+    $('k-statement').style.cursor = 'pointer';
+    (function () {
+      var box = $('k-statement'), scroller = $('k-scroll');
+      function check() {
+        // Guard the pre-layout case: measured before the browser has laid the
+        // box out, both heights are 0 and it looks "already at the end".
+        if (!box.clientHeight) return;
+        scroller.classList.toggle('at-end', box.scrollTop + box.clientHeight >= box.scrollHeight - 4);
+      }
+      box.addEventListener('scroll', check);
+      requestAnimationFrame(function () { requestAnimationFrame(check); });
+    })();
+
+    function thanks() {
+      $('k-form').innerHTML = '<div class="thanks"><span class="tick">✅</span>'
+        + '<h2>Thank you</h2><p class="muted">Your signature has been added.</p>'
+        + '<div class="btns" style="justify-content:center"><button class="btn btn-primary" id="k-next">Next person</button></div>'
+        + '<p class="faint" style="margin-top:.8rem">Handing back in <span id="k-count">6</span>&hellip;</p></div>';
+      var left = 6;
+      var t = setInterval(function () {
+        left--;
+        var el = $('k-count'); if (el) el.textContent = left;
+        if (left <= 0) { clearInterval(t); renderCollect(current); }
+      }, 1000);
+      $('k-next').addEventListener('click', function () { clearInterval(t); renderCollect(current); });
+    }
+
+    $('k-submit').addEventListener('click', function () {
+      var n = $('k-notice'); clearNotice(n);
+      if (pad.empty() || pad.tooLittle()) {
+        notice(n, pad.empty()
+          ? 'Please sign in the box before adding your name.'
+          : 'That registered as a tap rather than a signature — ask them to sign right across the box.', 'err');
+        return;
+      }
+      if ($('k-news').checked && !$('k-email').value.trim()) {
+        notice(n, 'Add an email to hear about new petitions, or untick that box.', 'err');
+        return;
+      }
+      $('k-submit').disabled = true;
+      post('/public/petition-collect-sign', {
+        slug: p.slug, accountId: account && account.accountId,
+        name: $('k-name').value,
+        address: $('k-address') ? $('k-address').value : '',
+        email: $('k-email').value,
+        showName: $('k-show').checked,
+        news: $('k-news').checked,
+        collectorName: v.isCollector ? undefined : who,
+        signature: pad.data(), signatureTyped: pad.typed(),
+      }).then(function (d) {
+        if (d.already) {
+          notice(n, 'That name and address has already signed this petition.', 'err');
+          $('k-submit').disabled = false;
+          return;
+        }
+        collectedHere++;
+        if (d.counts) {
+          current.counts = d.counts;
+          var el = $('k-tally');
+          if (el) el.innerHTML = '<b>' + d.counts.total + '</b> signature' + (d.counts.total === 1 ? '' : 's') + ' &middot; ' + collectedHere + ' by you today';
+        }
+        thanks();
+      }).catch(function (e) {
+        $('k-submit').disabled = false;
+        notice(n, e.message, 'err');
+      });
+    });
+
+    if ($('k-name')) $('k-name').focus();
+  }
+
+  // Email the people who asked to hear about this organizer's new petitions.
+  function newsCardHtml(p) {
+    var nw = p.admin.news || {};
+    var people = function (n) { return n + ' ' + (n === 1 ? 'person' : 'people'); };
+    var h = '<div class="card" id="news-card"><h3>Email your signers about this petition</h3>';
+    if (nw.sent) {
+      h += '<p class="muted">You emailed ' + people(nw.sent.to) + ' about it on ' + fmtDate(nw.sent.at) + '.</p>';
+    } else if (nw.paused) {
+      h += '<p class="muted">Emailing signers is turned off on {{#if site.forum}}this forum{{else}}this site{{/if}} right now.</p>';
+    } else if (!nw.list) {
+      h += '<p class="muted">Nobody is on your list yet. When people sign, they can tick “Email me when '
+        + esc(p.organizer || 'the organizer') + ' starts another petition”. Start your next petition, and you can tell them about it here.</p>';
+    } else if (p.status !== 'open') {
+      h += '<p class="muted">' + people(nw.list) + ' asked to hear about your new petitions. Reopen this one to tell them about it.</p>';
+    } else {
+      var wait = Date.now() < nw.nextAllowed;
+      h += '<p class="muted"><b>' + people(nw.list) + '</b> who signed your other petitions asked to hear about new ones.'
+        + ' Each gets one email with a link to this petition, and a way to stop.</p>'
+        + '<label class="fieldlabel" for="news-note">A note from you <span style="text-transform:none;font-weight:400">(optional)</span></label>'
+        + '<textarea id="news-note" rows="3" maxlength="600" placeholder="Why this one matters, in a sentence or two."></textarea>'
+        + '<div class="btns"><button class="btn btn-sm" id="news-test">Send me a test</button>'
+        + '<button class="btn btn-sm btn-primary" id="news-send"' + (wait ? ' disabled' : '') + '>Email ' + people(nw.list) + '</button></div>'
+        + (wait ? '<p class="faint" style="margin-top:.5rem">You can email your signers once a week. Next: ' + fmtDate(nw.nextAllowed) + '.</p>' : '');
+    }
+    if (nw.fromHere) {
+      h += '<p class="faint" style="margin-top:.6rem">' + people(nw.fromHere) + ' who signed this petition will hear about your next one.</p>';
+    }
+    return h + '</div>';
+  }
+
+  function organizerHtml(p) {
+    var a = p.admin, v = p.viewer;
+    var owner = v.isOwner;
+    var h = '<details class="console"' + (location.hash === '#organize' ? ' open' : '') + '><summary>'
+      + (owner ? 'Organizer console' : 'Collector tools') + '</summary>';
+
+    if (owner) {
+      h += '<div class="card"><h3>Invite people to collect signatures</h3>'
+        + '<p class="muted">Anyone with this link and {{#if site.forum}}a forum account{{else}}an account{{/if}} can print sheets tagged with their'
+        + ' own name and hand them in. Send it only to people you actually want carrying the petition.</p>'
+        + '<input type="text" id="invite-url" readonly value="' + esc(a.inviteUrl) + '" style="margin-top:.6rem">'
+        + '<div class="btns"><button class="btn btn-sm" id="invite-copy">Copy the collector link</button></div>';
+      if (a.collectors.length) {
+        h += '<h3 style="margin-top:1.2rem">Collectors</h3>'
+          + a.collectors.map(function (c) {
+            return '<div class="sheet-row"><div class="meta"><b>' + esc(c.name) + '</b><br>'
+              + c.collected + ' counted signature' + (c.collected === 1 ? '' : 's') + ' · joined ' + fmtDate(c.added) + '</div>'
+              + '<button class="btn btn-sm btn-danger" data-remove-collector="' + esc(c.ref) + '">Remove</button></div>';
+          }).join('');
+      }
+      h += '</div>';
+      h += newsCardHtml(p);
+    }
+
+    // sheets
+    h += '<div class="card"><h3>Sheets' + (owner ? ' handed in' : ' you handed in') + '</h3>';
+    var mine = a.sheets.filter(function (s) { return owner || s.mine; });
+    if (!mine.length) {
+      h += '<p class="muted">No sheets yet.</p>';
+    } else {
+      h += mine.map(function (s) {
+        var isPdf = s.mime === 'application/pdf';
+        return '<div class="sheet-row">'
+          + (isPdf
+            ? '<div style="width:92px;height:92px;border:1px solid var(--line);border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:.7rem;color:var(--muted);flex:0 0 auto">PDF</div>'
+            : '<img src="' + esc(s.image) + '" alt="Uploaded sheet">')
+          + '<div class="meta"><b>' + esc(s.collectorName) + '</b> · ' + fmtDate(s.uploaded)
+          + '<br>claims ' + s.claimedCount + ' signature' + (s.claimedCount === 1 ? '' : 's')
+          + ' · <b>' + (s.status === 'counted' ? s.verifiedCount + ' counted' : s.status === 'rejected' ? 'not counted' : 'awaiting check') + '</b>'
+          + (s.public ? ' · <span class="pill">published</span>' : '')
+          + (s.note ? '<br><i>' + esc(s.note) + '</i>' : '')
+          + '<br><a href="' + esc(s.image) + '" target="_blank" rel="noopener">Open the full image</a>'
+          + (owner
+            ? '<div class="btns" style="margin-top:.5rem">'
+              + '<input type="number" min="0" max="60" value="' + (s.status === 'counted' ? s.verifiedCount : s.claimedCount) + '" data-count-for="' + esc(s.id) + '">'
+              + '<button class="btn btn-sm btn-primary" data-count-save="' + esc(s.id) + '">Record this count</button>'
+              + (isPdf ? '' : '<button class="btn btn-sm" data-redact="' + esc(s.id) + '">' + (s.public ? 'Replace public copy' : 'Publish a redacted copy') + '</button>')
+              + (s.public ? '<button class="btn btn-sm btn-quiet" data-unpublish="' + esc(s.id) + '">Unpublish</button>' : '')
+              + '<button class="btn btn-sm btn-danger" data-delete-sheet="' + esc(s.id) + '">Delete</button>'
+              + '</div>'
+            : '')
+          + '</div></div>';
+      }).join('');
+    }
+    h += '</div>';
+
+    if (owner) {
+      h += '<div class="card"><h3>Names read off a sheet</h3>'
+        + '<p class="muted">Type the printed names, one per line, to list them publicly alongside the online'
+        + ' signers. Addresses stay on the paper. Only do this for names you can read clearly.</p>'
+        + '<textarea id="t-names" rows="4" placeholder="Maria Alvarez&#10;Tom Byrne"></textarea>'
+        + '<div class="btns"><button class="btn btn-sm btn-primary" id="t-save">Add these names</button></div></div>';
+
+      h += '<div class="card"><h3>Post an update</h3>'
+        + '<p class="muted">The petition text cannot change once it has signatures. Updates go underneath it.</p>'
+        + '<textarea id="up-text" rows="3" maxlength="800" placeholder="e.g. {{site.examples.update}}"></textarea>'
+        + '<div class="btns"><button class="btn btn-sm btn-primary" id="up-save">Post the update</button></div></div>';
+
+      h += '<div class="card"><h3>Settings</h3>'
+        + '<label class="fieldlabel" for="g-goal">Signature goal</label>'
+        + '<input type="number" id="g-goal" min="0" max="100000" value="' + (p.goal || '') + '">'
+        + '<div class="btns">'
+        + '<button class="btn btn-sm" id="g-save">Save goal</button>'
+        + '<a class="btn btn-sm" href="' + esc(a.recordUrl) + '" target="_blank" rel="noopener">Signed record (print / PDF)</a>'
+        + '<a class="btn btn-sm btn-quiet" href="' + esc(a.exportUrl) + '">Download signatures (CSV)</a>'
+        + (p.status === 'open'
+          ? '<button class="btn btn-sm btn-danger" id="close-btn" style="margin-left:auto">Close the petition</button>'
+          : '<button class="btn btn-sm btn-quiet" id="reopen-btn" style="margin-left:auto">Reopen it</button>')
+        + '</div>'
+        + '<p class="faint" style="margin-top:.6rem">The signed record shows every signature as it was drawn — that is the'
+        + ' page you print and hand to ' + esc(p.target) + '. The CSV is the same list as data, with addresses and emails.'
+        + ' Treat both like the paper: they are other people\'s personal information.'
+        + (a.signedInPerson ? ' ' + a.signedInPerson + ' signature' + (a.signedInPerson === 1 ? ' was' : 's were') + ' taken in person on a collector\'s device'
+          + (a.selfReported ? ', ' + a.selfReported + ' of them by someone you didn\'t invite (marked “self-reported” in the record).' : '.') : '')
+        + '</p>'
+        + (a.unconfirmed || a.pendingConfirm
+          ? '<p class="faint" style="margin-top:.5rem">' + (a.pendingConfirm) + ' signature'
+            + (a.pendingConfirm === 1 ? '' : 's') + ' sent but not yet confirmed by email — not counted.</p>'
+          : '')
+        + '</div>';
+    }
+
+    h += '</details>';
+    return h;
+  }
+
+  // ---------- petition interactions ----------
+  function wirePetition(p) {
+    var v = p.viewer || {};
+
+    var sf = $('sign-form');
+    if (sf) {
+      var pad = makeSigPad('s-sig');
+      sf.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var n = $('sign-notice'); clearNotice(n);
+        if (pad.empty() || pad.tooLittle()) {
+          notice(n, pad.empty()
+            ? 'Sign in the box above — draw it with your finger, or use “type it instead”.'
+            : 'That looks like just a tap. Draw your signature right across the box, or use “type it instead”.', 'err');
+          $('s-sig-pad').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+        if ($('s-news').checked && !$('s-email').value.trim()) {
+          notice(n, 'Add your email to hear about new petitions, or untick that box.', 'err');
+          $('s-email').focus();
+          return;
+        }
+        var btn = $('s-submit'); btn.disabled = true;
+        post('/public/petition-sign', {
+          slug: p.slug, accountId: account && account.accountId,
+          name: $('s-name').value, email: $('s-email').value,
+          address: $('s-address') ? $('s-address').value : '',
+          comment: $('s-comment') ? $('s-comment').value : '', showName: $('s-show').checked,
+          news: $('s-news').checked,
+          signature: pad.data(), signatureTyped: pad.typed(),
+          website: $('s-website').value,
+        }).then(function (d) {
+          if (d.already) {
+            notice(n, d.confirmed
+              ? 'That email has already signed this petition. Thank you — once is enough.'
+              : 'A confirmation link is already on its way to that address. Check your inbox, and your spam folder.', 'ok');
+          } else if (d.confirmed) {
+            $('sign-card').innerHTML = '<h3>✅ Signed — thank you</h3><p class="muted">Your name is on it'
+              + ($('s-email').value.trim() ? ', and a receipt is on its way to your inbox' : '') + '.</p>'
+              + '<p class="muted" style="margin-top:.6rem">The most useful thing you can do now is ask someone else &mdash;'
+              + ' in person works best.</p>';
+            loadPetition();
+          } else {
+            $('sign-card').innerHTML = '<h3>📨 Check your email</h3><p class="muted">A confirmation link is on its way to <b>'
+              + esc(d.email) + '</b>. Your signature counts the moment you tap it — that is what keeps this total worth showing to '
+              + esc(p.target) + '.</p><p class="muted" style="margin-top:.6rem">Nothing in the inbox after a few minutes? Look in spam.</p>';
+          }
+          btn.disabled = false;
+        }).catch(function (e) { btn.disabled = false; notice(n, e.message, 'err'); });
+      });
+      if (account && account.name && !$('s-name').value) $('s-name').value = account.name;
+      if (account && account.email && !$('s-email').value) $('s-email').value = account.email;
+    }
+
+    var rb2 = $('read-btn');
+    if (rb2) rb2.addEventListener('click', function () { openReader(p); });
+
+    var share = $('share-btn');
+    if (share) share.addEventListener('click', function () {
+      var url = p.url;
+      if (navigator.share) {
+        navigator.share({ title: p.title, text: p.summary || p.title, url: url }).catch(function () {});
+      } else if (navigator.clipboard) {
+        navigator.clipboard.writeText(url).then(function () { toast('Link copied — now go ask somebody.'); })
+          .catch(function () { window.prompt('Copy this link:', url); });
+      } else { window.prompt('Copy this link:', url); }
+    });
+
+    var ub = $('upload-btn');
+    if (ub) ub.addEventListener('click', function () {
+      var c = $('upload-card');
+      c.style.display = c.style.display === 'none' ? '' : 'none';
+      if (c.style.display === '') c.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+
+    var us = $('u-submit');
+    if (us) us.addEventListener('click', function () {
+      var n = $('upload-notice'); clearNotice(n);
+      var f = $('u-file').files[0];
+      if (!f) { notice(n, 'Choose the photo first.', 'err'); return; }
+      if (f.size > 12 * 1024 * 1024) { notice(n, 'That file is over 12 MB. Most phones can send a smaller version.', 'err'); return; }
+      var fd = new FormData();
+      fd.append('slug', p.slug);
+      fd.append('accountId', (account && account.accountId) || '');
+      fd.append('count', $('u-count').value || '0');
+      fd.append('note', $('u-note').value || '');
+      fd.append('file', f, f.name);
+      us.disabled = true;
+      notice(n, 'Uploading…', 'ok');
+      fetch('/public/petition-sheet-upload', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || 'Upload failed'); return d; }); })
+        .then(function () {
+          notice(n, 'Handed in. The organizer will check it and record the count.', 'ok');
+          us.disabled = false;
+          setTimeout(function () { loadPetition(); }, 900);
+        })
+        .catch(function (e) { us.disabled = false; notice(n, e.message, 'err'); });
+    });
+
+    // --- organizer console ---
+    var ic = $('invite-copy');
+    if (ic) ic.addEventListener('click', function () {
+      var el = $('invite-url'); el.select();
+      if (navigator.clipboard) navigator.clipboard.writeText(el.value).then(function () { toast('Collector link copied.'); }).catch(function () {});
+      else { document.execCommand('copy'); toast('Collector link copied.'); }
+    });
+
+    document.querySelectorAll('[data-count-save]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var sid = b.getAttribute('data-count-save');
+        var input = document.querySelector('[data-count-for="' + sid + '"]');
+        b.disabled = true;
+        post('/public/petition-sheet-count', {
+          p: p.id, s: sid, accountId: account && account.accountId,
+          verifiedCount: input ? input.value : 0,
+        }).then(function () { toast('Count recorded.'); loadPetition(); })
+          .catch(function (e) { b.disabled = false; toast(e.message); });
+      });
+    });
+
+    document.querySelectorAll('[data-delete-sheet]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (!window.confirm('Delete this sheet and its image for good? The paper original is unaffected.')) return;
+        post('/public/petition-sheet-count', { p: p.id, s: b.getAttribute('data-delete-sheet'), accountId: account && account.accountId, remove: true })
+          .then(function () { toast('Sheet deleted.'); loadPetition(); })
+          .catch(function (e) { toast(e.message); });
+      });
+    });
+
+    document.querySelectorAll('[data-unpublish]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        post('/public/petition-sheet-publish', { p: p.id, s: b.getAttribute('data-unpublish'), accountId: account && account.accountId, unpublish: true })
+          .then(function () { toast('Public copy removed.'); loadPetition(); })
+          .catch(function (e) { toast(e.message); });
+      });
+    });
+
+    document.querySelectorAll('[data-redact]').forEach(function (b) {
+      b.addEventListener('click', function () { openRedactor(p, b.getAttribute('data-redact')); });
+    });
+
+    document.querySelectorAll('[data-remove-collector]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (!window.confirm('Remove this collector? Sheets they already handed in stay.')) return;
+        post('/public/petition-update', { id: p.id, accountId: account && account.accountId, removeCollector: b.getAttribute('data-remove-collector') })
+          .then(function () { loadPetition(); }).catch(function (e) { toast(e.message); });
+      });
+    });
+
+    var ts = $('t-save');
+    if (ts) ts.addEventListener('click', function () {
+      var txt = $('t-names').value.trim();
+      if (!txt) return;
+      ts.disabled = true;
+      post('/public/petition-update', { id: p.id, accountId: account && account.accountId, transcribe: txt })
+        .then(function () { toast('Names added.'); loadPetition(); })
+        .catch(function (e) { ts.disabled = false; toast(e.message); });
+    });
+
+    var nt = $('news-test');
+    if (nt) nt.addEventListener('click', function () {
+      nt.disabled = true;
+      post('/public/petition-news-send', { id: p.id, accountId: account && account.accountId, note: $('news-note').value, test: true })
+        .then(function (d) { toast('Test sent to ' + d.to + '.'); })
+        .catch(function (e) { toast(e.message); })
+        .then(function () { nt.disabled = false; });
+    });
+    var ns = $('news-send');
+    if (ns) ns.addEventListener('click', function () {
+      var n = p.admin.news.list;
+      if (!window.confirm('Email ' + n + ' ' + (n === 1 ? 'person' : 'people') + ' about this petition now? You can do this once per petition.')) return;
+      ns.disabled = true;
+      post('/public/petition-news-send', { id: p.id, accountId: account && account.accountId, note: $('news-note').value })
+        .then(function (d) { toast('Emailing ' + d.sending + ' ' + (d.sending === 1 ? 'person' : 'people') + ' now.'); loadPetition(); })
+        .catch(function (e) { ns.disabled = false; toast(e.message); });
+    });
+
+    var ups = $('up-save');
+    if (ups) ups.addEventListener('click', function () {
+      var txt = $('up-text').value.trim();
+      if (!txt) return;
+      ups.disabled = true;
+      post('/public/petition-update', { id: p.id, accountId: account && account.accountId, update: txt })
+        .then(function () { toast('Update posted.'); loadPetition(); })
+        .catch(function (e) { ups.disabled = false; toast(e.message); });
+    });
+
+    var gs = $('g-save');
+    if (gs) gs.addEventListener('click', function () {
+      post('/public/petition-update', { id: p.id, accountId: account && account.accountId, goal: $('g-goal').value })
+        .then(function () { toast('Goal saved.'); loadPetition(); })
+        .catch(function (e) { toast(e.message); });
+    });
+
+    var cb = $('close-btn');
+    if (cb) cb.addEventListener('click', function () {
+      var outcome = window.prompt('Closing stops new signatures. What happened? (shown on the page, optional)', '');
+      if (outcome === null) return;
+      post('/public/petition-update', { id: p.id, accountId: account && account.accountId, status: 'closed', outcome: outcome })
+        .then(function () { loadPetition(); }).catch(function (e) { toast(e.message); });
+    });
+    var rb = $('reopen-btn');
+    if (rb) rb.addEventListener('click', function () {
+      post('/public/petition-update', { id: p.id, accountId: account && account.accountId, status: 'open' })
+        .then(function () { loadPetition(); }).catch(function (e) { toast(e.message); });
+    });
+  }
+
+  // ---------- redaction ----------
+  var redact = { boxes: [], img: null, sheetId: null, petition: null, scale: 1 };
+
+  function openRedactor(p, sheetId) {
+    var sheet = (p.admin.sheets || []).filter(function (s) { return s.id === sheetId; })[0];
+    if (!sheet) return;
+    redact = { boxes: [], img: null, sheetId: sheetId, petition: p, scale: 1 };
+    // No crossOrigin attribute: the sheet URL is origin-relative, so the canvas
+    // stays untainted and toDataURL works. Setting it would force a CORS fetch
+    // for no benefit.
+    var img = new Image();
+    img.onload = function () {
+      redact.img = img;
+      var cv = $('redact-canvas');
+      // Cap the published copy so a 12 MP phone photo does not become a 10 MB PNG.
+      var maxW = 1400;
+      redact.scale = Math.min(1, maxW / img.naturalWidth);
+      cv.width = Math.round(img.naturalWidth * redact.scale);
+      cv.height = Math.round(img.naturalHeight * redact.scale);
+      drawRedact();
+      clearNotice($('redact-notice'));
+      $('redact-overlay').classList.add('show');
+    };
+    img.onerror = function () { toast('Could not open that image — try reloading the page.'); };
+    img.src = sheet.image;
+  }
+
+  function drawRedact() {
+    var cv = $('redact-canvas'), g = cv.getContext('2d');
+    g.clearRect(0, 0, cv.width, cv.height);
+    g.drawImage(redact.img, 0, 0, cv.width, cv.height);
+    g.fillStyle = '#000';
+    redact.boxes.forEach(function (b) { g.fillRect(b.x, b.y, b.w, b.h); });
+  }
+
+  (function wireRedactor() {
+    var cv = $('redact-canvas');
+    var start = null;
+    function pos(ev) {
+      var r = cv.getBoundingClientRect();
+      var t = ev.touches ? ev.touches[0] : ev;
+      return { x: (t.clientX - r.left) * (cv.width / r.width), y: (t.clientY - r.top) * (cv.height / r.height) };
+    }
+    function down(ev) { ev.preventDefault(); start = pos(ev); }
+    function move(ev) {
+      if (!start) return;
+      ev.preventDefault();
+      var p = pos(ev);
+      drawRedact();
+      var g = cv.getContext('2d');
+      g.fillStyle = 'rgba(0,0,0,0.75)';
+      g.fillRect(Math.min(start.x, p.x), Math.min(start.y, p.y), Math.abs(p.x - start.x), Math.abs(p.y - start.y));
+    }
+    function up(ev) {
+      if (!start) return;
+      ev.preventDefault();
+      var p = pos(ev.changedTouches ? { clientX: ev.changedTouches[0].clientX, clientY: ev.changedTouches[0].clientY } : ev);
+      var box = { x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) };
+      start = null;
+      if (box.w > 4 && box.h > 4) redact.boxes.push(box);
+      drawRedact();
+    }
+    cv.addEventListener('mousedown', down); cv.addEventListener('mousemove', move); cv.addEventListener('mouseup', up);
+    cv.addEventListener('mouseleave', function () { start = null; drawRedact(); });
+    cv.addEventListener('touchstart', down, { passive: false });
+    cv.addEventListener('touchmove', move, { passive: false });
+    cv.addEventListener('touchend', up, { passive: false });
+
+    $('redact-undo').addEventListener('click', function () { redact.boxes.pop(); drawRedact(); });
+    $('redact-cancel').addEventListener('click', function () { $('redact-overlay').classList.remove('show'); });
+    $('redact-overlay').addEventListener('click', function (ev) {
+      if (ev.target === $('redact-overlay')) $('redact-overlay').classList.remove('show');
+    });
+
+    $('redact-publish').addEventListener('click', function () {
+      var n = $('redact-notice'); clearNotice(n);
+      if (!redact.boxes.length) { notice(n, 'Black out the name, signature and address columns first.', 'err'); return; }
+      var btn = $('redact-publish'); btn.disabled = true;
+      drawRedact();
+      var data = $('redact-canvas').toDataURL('image/png');
+      post('/public/petition-sheet-publish', {
+        p: redact.petition.id, s: redact.sheetId,
+        accountId: account && account.accountId,
+        image: data, boxes: redact.boxes.length,
+      }).then(function () {
+        btn.disabled = false;
+        $('redact-overlay').classList.remove('show');
+        toast('Published — with the personal details covered.');
+        loadPetition();
+      }).catch(function (e) { btn.disabled = false; notice(n, e.message, 'err'); });
+    });
+  })();
+
+  // ---------- boot ----------
+  loadAccount().then(function () {
+    if (!SLUG) { loadList(); return; }
+    var join = new URLSearchParams(location.search).get('join');
+    var first = join && account
+      ? post('/public/petition-join', { slug: SLUG, code: join, accountId: account.accountId })
+          .then(function () { toast('You are a signature collector on this petition.'); })
+          .catch(function (e) { toast(e.message); })
+      : Promise.resolve();
+    if (join) history.replaceState({}, '', '/p/' + SLUG);
+    if (join && !account) toast('{{#if site.forum}}Sign up on the forum{{else}}Sign in{{/if}} first, then open the collector link again.');
+    first.then(loadPetition);
+  });
+})();
+</script>
+
+<script>
+/* Keep dialog keyboard focus with the active task and return it on close. */
+(function(){
+ var selectors=['#acct-overlay.open','#signin-overlay.open','#reader.show','#redact-overlay.show'];
+ var active=null, trigger=null, savedOverflow='';
+ var background=document.querySelector('body > .wrap');
+ function focusable(dialog){return Array.from(dialog.querySelectorAll('a[href],button,input,select,textarea,[tabindex]')).filter(function(el){return !el.disabled&&el.tabIndex>=0&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden';});}
+ function sync(){
+  var next=selectors.map(function(s){return document.querySelector(s);}).find(Boolean)||null;
+  if(next===active)return;
+  if(next){
+   if(!active){trigger=next.__forumReturnFocus || document.activeElement;savedOverflow=typeof next.__forumPreviousOverflow==='string'?next.__forumPreviousOverflow:document.body.style.overflow;}
+   active=next;
+   if(background)background.inert=true;
+   document.body.style.overflow='hidden';
+   requestAnimationFrame(function(){requestAnimationFrame(function(){if(active===next){var first=focusable(active)[0];(first||active).focus();}});});
+  }else{
+   active=null;if(background)background.inert=false;document.body.style.overflow=savedOverflow;
+   if(trigger&&trigger.isConnected&&trigger.getClientRects().length)trigger.focus();
+   trigger=null;
+  }
+ }
+ selectors.forEach(function(s){var el=document.querySelector(s.split('.')[0]);if(el)new MutationObserver(sync).observe(el,{attributes:true,attributeFilter:['class']});});
+ document.addEventListener('keydown',function(e){
+  if(!active)return;
+  if(e.key==='Escape'){
+   var cancel=active.querySelector('#acct-cancel,#si-cancel,#reader-x,#redact-cancel');
+   if(cancel){e.preventDefault();cancel.click();}return;
+  }
+  if(e.key!=='Tab')return;
+  var list=focusable(active);if(!list.length){e.preventDefault();active.focus();return;}
+  var first=list[0],last=list[list.length-1];
+  if(e.shiftKey&&(document.activeElement===first||!active.contains(document.activeElement))){e.preventDefault();last.focus();}
+  else if(!e.shiftKey&&(document.activeElement===last||!active.contains(document.activeElement))){e.preventDefault();first.focus();}
+ });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+[Unit]
+Description=Community Petitions
+After=network.target
+
+[Service]
+User=community-petitions
+WorkingDirectory=/opt/community-petitions
+ExecStart=/usr/bin/node server.js --config /etc/community-petitions.json
+# MAILGUN_API_KEY=... and, if community-notify is not an installed package,
+# PETITIONS_NOTIFY_MODULE=/opt/community-notify
+EnvironmentFile=-/etc/community-petitions.env
+Environment=PETITIONS_NOTIFY_MODULE=/opt/community-notify
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/community-petitions
+
+[Install]
+WantedBy=multi-user.target
